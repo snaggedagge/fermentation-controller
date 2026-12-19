@@ -87,12 +87,12 @@ The LCD shows:
 ## Deployment
 
 Pushes to `main` that change `src/`, `data/index.html` or `platformio.ini` trigger
-[Deploy fermentation controller](https://github.com/snaggedagge/homeserver/actions/workflows/fermentation.yml).
+[Deploy fermentation controller](https://github.com/snaggedagge/home-deploy/actions/workflows/fermentation.yml).
 The local runner uploads the firmware and embedded web UI together over Wi-Fi.
 The controller restarts on upload. Use **Run workflow** on `main` to redeploy manually.
 
 The trigger uses the `HOMESERVER_TOKEN` repository secret with Actions write access
-to `snaggedagge/homeserver`.
+to `snaggedagge/home-deploy`.
 
 ## Building
 

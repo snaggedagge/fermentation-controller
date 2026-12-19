@@ -14,7 +14,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger homeserver deployment
+      - name: Trigger deployment
         env:
           GH_TOKEN: ${{ secrets.HOMESERVER_TOKEN }}
-        run: gh workflow run fermentation.yml --repo snaggedagge/homeserver --ref main
+        run: gh workflow run fermentation.yml --repo snaggedagge/home-deploy --ref main
