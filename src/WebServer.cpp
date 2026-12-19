@@ -24,7 +24,7 @@
      });
 
      // Set temperature endpoint
-     server.on("/set_temp", HTTP_GET, [](AsyncWebServerRequest* request) {
+     server.on("/set_temp", HTTP_POST, [](AsyncWebServerRequest* request) {
          g_webServer->handleSetTemperature(request);
      });
 
