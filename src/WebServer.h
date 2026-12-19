@@ -1,13 +1,11 @@
 //
 // WebServer.h
 // ESP32 Web Server for configuring target temperature
-// Uses LittleFS for serving HTML files
 //
 
 #pragma once
 
 #include <Arduino.h>
-#include <LittleFS.h>
 #include <ESPAsyncWebServer.h>
 #include "TemperatureController.h"
 
@@ -36,7 +34,6 @@ private:
     int historyCount;  // Number of points to return
     
     // Route handlers
-    void handleRoot(AsyncWebServerRequest* request);
     void handleNotFound(AsyncWebServerRequest* request);
     void handleSetTemperature(AsyncWebServerRequest* request);
     void handleStatus(AsyncWebServerRequest* request);

@@ -1,7 +1,6 @@
  //
  // WebServer.cpp
  // Implementation of the web server for temperature control
- // Uses ESPAsyncWebServer v3.x API with LittleFS
  //
 
  #include "WebServer.h"
@@ -18,15 +17,11 @@
  }
 
  void WebServerManager::begin() {
-     // Mount LittleFS
-     if (!LittleFS.begin(true)) {
-         Serial.println("LittleFS mount failed");
-         return;
-     }
-     Serial.println("LittleFS mounted successfully");
-
-     // Serve static file from LittleFS
-     server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
+     server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
+         extern const uint8_t pageStart[] asm("_binary_data_index_html_start");
+         extern const uint8_t pageEnd[] asm("_binary_data_index_html_end");
+         request->send(200, "text/html", pageStart, pageEnd - pageStart);
+     });
 
      // Set temperature endpoint
      server.on("/set_temp", HTTP_GET, [](AsyncWebServerRequest* request) {
@@ -63,9 +58,6 @@
  void WebServerManager::setConnected(bool connected) {
      wifiConnected = connected;
  }
-
- // Root page is now handled by LittleFS static file serving
- // No need for handleRoot - the static file server handles it
 
  void WebServerManager::handleSetTemperature(AsyncWebServerRequest* request) {
      if (!request->hasArg("temp")) {

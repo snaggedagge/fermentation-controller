@@ -1,0 +1,20 @@
+name: Deploy fermentation controller
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'data/index.html'
+      - 'platformio.ini'
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger homeserver deployment
+        env:
+          GH_TOKEN: ${{ secrets.HOMESERVER_TOKEN }}
+        run: gh workflow run fermentation.yml --repo snaggedagge/homeserver --ref main
