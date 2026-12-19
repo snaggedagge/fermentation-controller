@@ -161,6 +161,7 @@ void setup() {
                 else if (error == OTA_RECEIVE_ERROR) Serial.println("Receive failed");
                 else if (error == OTA_END_ERROR) Serial.println("End failed");
             });
+        ArduinoOTA.setTimeout(5000);  // Allow short Wi-Fi stalls before repeating an acknowledgement.
         ArduinoOTA.begin();
     } else {
         Serial.println("\nWiFi connection timed out!");
