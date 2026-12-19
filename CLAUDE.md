@@ -11,12 +11,11 @@ ESP32 fermentation temperature controller (PlatformIO, Arduino framework). A DS1
 ```bash
 pio run                          # build (env: esp32dev)
 pio run --target upload          # flash; platformio.ini uses upload_protocol=espota to a fixed IP (upload_port)
-pio run --target uploadfs        # upload data/ (index.html) to LittleFS - required after editing the web UI
 pio device monitor               # serial at 115200 with exception decoder
 ```
 
 - Uploads are OTA by default. For first flash or when the device is unreachable, override with e.g. `--upload-port COMx` and `upload_protocol = esptool` in platformio.ini.
-- The web UI lives in `data/index.html` and is served from LittleFS, so UI changes need `uploadfs`, not a firmware upload.
+- PlatformIO embeds `data/index.html` in the firmware. A firmware upload updates the web UI too.
 - `test-data/*.json` (1h/6h/24h) are sample `/history` payloads, useful for developing the UI without hardware.
 
 ## Architecture
@@ -25,7 +24,7 @@ pio device monitor               # serial at 115200 with exception decoder
 
 - `TemperatureController` — DS18B20 reads, relay control, target temp persisted via `Preferences` (NVS, namespace `temp_ctrl`), and a 24h ring buffer of temperature/relay-state history (`HISTORY_COUNT`, downsampled to `HISTORY_POINTS` for the web). Pins, hysteresis, target range and history sizes are `#define`s in `TemperatureController.h`.
 - `DisplayController` — draws to the TFT via TFT_eSPI; takes a `TemperatureController&` and is refreshed from `loop()` with `update(temp, ip, wifiConnected)`.
-- `WebServerManager` — ESPAsyncWebServer on port 80; static files from LittleFS plus JSON endpoints `/set_temp` (GET), `/status`, `/history`.
+- `WebServerManager` — ESPAsyncWebServer on port 80; embedded web UI plus JSON endpoints `/set_temp` (GET), `/status`, `/history`.
 
 `loop()` flow: periodic WiFi reconnect check → every `TEMP_READ_INTERVAL` read sensor, `controlRelays()`, update display, log to serial → `ArduinoOTA.handle()` → `webServer.handleClients()`. WiFi connect/disconnect arrive via `WiFi.onEvent` callbacks that flip `wifiConnected` and notify the web server. After connecting, setup starts mDNS (`fermentation.local`) and ArduinoOTA.
 
