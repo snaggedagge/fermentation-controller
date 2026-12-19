@@ -343,7 +343,7 @@
             <label for="targetTemp">Set Target Temperature</label>
             <div class="temp-input-container">
                 <button class="temp-btn" onclick="adjustTemp(-0.5)">&#8722;</button>
-                <input type="number" id="targetTemp" step="0.5" min="5" max="30" value="20.0">
+                <input type="number" id="targetTemp" step="0.5" min="5" max="30">
                 <button class="temp-btn" onclick="adjustTemp(0.5)">+</button>
             </div>
         </div>
@@ -379,7 +379,10 @@
                     }
 
                     // Update target display
-                    document.getElementById('displayTarget').textContent = data.target_temp.toFixed(1);
+                    const target = data.target_temp.toFixed(1);
+                    document.getElementById('displayTarget').textContent = target;
+                    // Refresh the prefill without overwriting edits between polls.
+                    document.getElementById('targetTemp').defaultValue = target;
 
                     // Update cooling indicator
                     const coolingDot = document.getElementById('coolingDot');
@@ -410,7 +413,8 @@
 
         function adjustTemp(delta) {
             const input = document.getElementById('targetTemp');
-            let value = parseFloat(input.value) || 20.0;
+            let value = parseFloat(input.value || input.defaultValue);
+            if (isNaN(value)) return;
             value = Math.round((value + delta) * 10) / 10;
             value = Math.max(5, Math.min(30, value));
             input.value = value.toFixed(1);
