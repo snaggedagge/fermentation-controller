@@ -426,7 +426,7 @@
                 return;
             }
 
-            fetch('/set_temp?temp=' + temp)
+            fetch('/set_temp?temp=' + temp, { method: 'POST' })
                 .then(response => {
                     if (response.ok) {
                         messageEl.className = 'message success';
