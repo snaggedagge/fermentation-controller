@@ -141,15 +141,19 @@ void setup() {
         }
         
         // Configure and start OTA
+        const auto sleepMode = WiFi.getSleep();
         ArduinoOTA
             .setHostname("fermentation-controller")
             .onStart([]() {
+                WiFi.setSleep(false);
                 Serial.println("OTA update started");
             })
-            .onEnd([]() {
+            .onEnd([sleepMode]() {
+                WiFi.setSleep(sleepMode);
                 Serial.println("OTA update finished");
             })
-            .onError([](ota_error_t error) {
+            .onError([sleepMode](ota_error_t error) {
+                WiFi.setSleep(sleepMode);
                 Serial.printf("OTA error [%d]: ", error);
                 if (error == OTA_AUTH_ERROR) Serial.println("Auth failed");
                 else if (error == OTA_BEGIN_ERROR) Serial.println("Begin failed");

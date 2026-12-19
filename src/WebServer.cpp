@@ -87,6 +87,7 @@
      doc["cooling_active"] = tempController.isCooling();
      doc["heating_active"] = tempController.isHeating();
      doc["wifi_connected"] = wifiConnected;
+     doc["firmware_md5"] = ESP.getSketchMD5();
 
      String json;
      serializeJson(doc, json);
