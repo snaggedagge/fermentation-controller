@@ -5,6 +5,8 @@
 
 #include "TemperatureController.h"
 
+const static int hysteresisTime = 1000 * 60 * 10;
+
 TemperatureController::TemperatureController()
     : oneWire(nullptr), sensor(nullptr),
       targetTemperature(DEFAULT_TARGET_TEMP),
@@ -166,7 +168,7 @@ void TemperatureController::controlRelays(float currentTemp) {
     float heatOffThreshold = targetTemperature - 0.2f;
     long now = millis();
     // Cooling logic
-    if (currentTemp > coolOnThreshold && (now-lastStateChangeTime) > (1000 * 60 * 10)) {
+    if (currentTemp > coolOnThreshold && (now-lastStateChangeTime) > hysteresisTime) {
         digitalWrite(COOLING_RELAY_PIN, LOW);
         coolingActive = true;
         Serial.println("Turning on cooling relay");
@@ -179,7 +181,7 @@ void TemperatureController::controlRelays(float currentTemp) {
     }
     
     // Heating logic
-    if (currentTemp < heatOnThreshold && (now-lastStateChangeTime) > (1000 * 60 * 10)) {
+    if (currentTemp < heatOnThreshold && (now-lastStateChangeTime) > hysteresisTime) {
         digitalWrite(HEATING_RELAY_PIN, LOW);
         heatingActive = true;
         Serial.println("Turning on heating relay");
@@ -203,6 +205,7 @@ void TemperatureController::setTargetTemperature(float temp) {
     if (temp != targetTemperature) {
         targetTemperature = temp;
         Serial.printf("Target temperature changed to: %.1f°C\n", targetTemperature);
+        lastStateChangeTime = millis() - hysteresisTime;
     }
 }
 
