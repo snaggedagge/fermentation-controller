@@ -41,26 +41,11 @@ DisplayController displayController(tempController);
 WebServerManager webServer(tempController);
 
 // ===== STATE TRACKING =====
-bool wifiConnected = false;
 unsigned long lastTempRead = 0;
 unsigned long lastWifiCheck = 0;
 const unsigned long TEMP_READ_INTERVAL = 2000;   // Read temp every 1 minute
 const unsigned long WIFI_CHECK_INTERVAL = 10000;   // Check WiFi every 10 seconds
 char wifiIPBuffer[17];  // Persistent buffer for WiFi IP string
-
-// ===== WIFI CALLBACKS =====
-void onWiFiConnect(const WiFiEvent_t event, WiFiEventInfo_t info) {
-    Serial.println("Connected to WiFi");
-    Serial.printf("IP address: %s\n", WiFi.localIP().toString().c_str());
-    wifiConnected = true;
-    webServer.setConnected(true);
-}
-
-void onWiFiDisconnect(const WiFiEvent_t event, WiFiEventInfo_t info) {
-    Serial.println("Disconnected from WiFi");
-    wifiConnected = false;
-    webServer.setConnected(false);
-}
 
 // Send a plain-text notification via ntfy.sh. Returns true on success.
 bool sendNtfy(const char* title, const String& message) {
@@ -90,7 +75,7 @@ void checkRelayAlert(RelayControl::Event event, bool wasCooling, float temp) {
         Serial.println(pending);
         lastAttempt = 0;
     }
-    if (!pending.length() || !wifiConnected) return;
+    if (!pending.length() || !WiFi.isConnected()) return;
     unsigned long now = millis();
     if (lastAttempt && now - lastAttempt < NTFY_RETRY_INTERVAL) return;
     lastAttempt = now;
@@ -99,7 +84,7 @@ void checkRelayAlert(RelayControl::Event event, bool wasCooling, float temp) {
 
 // Notify once per boot the first time the temperature is within range of target
 void checkTargetReached(float currentTemp) {
-    if (targetReachedNotified || !wifiConnected) return;
+    if (targetReachedNotified || !WiFi.isConnected()) return;
     float target = tempController.getTargetTemperature();
     if (fabsf(currentTemp - target) > NTFY_TARGET_WINDOW) return;  // also skips sensor error (-999)
 
@@ -131,12 +116,9 @@ void setup() {
     // Initialize WiFi
     Serial.println("Initializing WiFi...");
     
-    // Set up WiFi event handlers
-    WiFi.onEvent(onWiFiConnect, ARDUINO_EVENT_WIFI_STA_CONNECTED);
-    WiFi.onEvent(onWiFiDisconnect, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-    
-    // Connect to WiFi
+    // Keep the radio awake between requests on this mains-powered controller.
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     Serial.printf("Connecting to WiFi: %s\n", WIFI_SSID);
     
@@ -144,13 +126,13 @@ void setup() {
     int connectAttempts = 0;
     const int maxAttempts = 30;  // 30 seconds max
     
-    while (connectAttempts < maxAttempts && !wifiConnected) {
+    while (connectAttempts < maxAttempts && !WiFi.isConnected()) {
         delay(1000);
         connectAttempts++;
         Serial.print(".");
     }
     
-    if (wifiConnected) {
+    if (WiFi.isConnected()) {
         Serial.println("\nWiFi connected!");
         Serial.printf("IP: %s\n", WiFi.localIP().toString().c_str());
         
@@ -162,19 +144,15 @@ void setup() {
         }
         
         // Configure and start OTA
-        const auto sleepMode = WiFi.getSleep();
         ArduinoOTA
             .setHostname("fermentation-controller")
             .onStart([]() {
-                WiFi.setSleep(false);
                 Serial.println("OTA update started");
             })
-            .onEnd([sleepMode]() {
-                WiFi.setSleep(sleepMode);
+            .onEnd([]() {
                 Serial.println("OTA update finished");
             })
-            .onError([sleepMode](ota_error_t error) {
-                WiFi.setSleep(sleepMode);
+            .onError([](ota_error_t error) {
                 Serial.printf("OTA error [%d]: ", error);
                 if (error == OTA_AUTH_ERROR) Serial.println("Auth failed");
                 else if (error == OTA_BEGIN_ERROR) Serial.println("Begin failed");
@@ -206,15 +184,10 @@ void loop() {
     // Handle WiFi reconnection if needed
     unsigned long now = millis();
     
-    if (!wifiConnected && (now - lastWifiCheck > WIFI_CHECK_INTERVAL)) {
+    if (!WiFi.isConnected() && (now - lastWifiCheck > WIFI_CHECK_INTERVAL)) {
         lastWifiCheck = now;
         
-        if (WiFi.status() == WL_CONNECTED) {
-            onWiFiConnect(ARDUINO_EVENT_WIFI_STA_CONNECTED, WiFiEventInfo_t{});
-        } else {
-            // Try to reconnect
-            WiFi.reconnect();
-        }
+        WiFi.reconnect();
     }
     
     // Read temperature at intervals
@@ -228,9 +201,10 @@ void loop() {
         checkTargetReached(currentTemp);
         
         // Update display
-        strncpy(wifiIPBuffer, wifiConnected ? WiFi.localIP().toString().c_str() : "", 16);
+        const bool connected = WiFi.isConnected();
+        strncpy(wifiIPBuffer, connected ? WiFi.localIP().toString().c_str() : "", 16);
         wifiIPBuffer[16] = '\0';
-        displayController.update(currentTemp, wifiIPBuffer, wifiConnected);
+        displayController.update(currentTemp, wifiIPBuffer, connected);
         
         // Print to serial for debugging
         Serial.printf("Temp: %.1f°C | Target: %.1f°C | Cooling: %s | Heating: %s\n",

@@ -16,18 +16,9 @@ public:
     void begin();
     void handleClients();
     
-    bool isConnected();
-    void setConnected(bool connected);
-    
 private:
     TemperatureController& tempController;
     AsyncWebServer server{80};
-    
-    // Web server components
-    // Using ESPAsyncWebServer library
-    // We'll use function pointers for route handlers
-    
-    bool wifiConnected;
     
     // History request parameters
     int historyStart;  // Start index for pagination
