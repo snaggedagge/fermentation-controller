@@ -15,7 +15,7 @@ ESP32-based fermentation temperature controller with WiFi web interface and LCD 
 |-----------|-----|------|
 | DS18B20 Data | Data | GPIO 21 |
 | Cooling Relay | IN | GPIO 22 |
-| Heating Relay | IN | GPIO 23 |
+| Heating Relay | IN | GPIO 27 |
 | LCD CS | CS | GPIO 5 |
 | LCD DC | D/C | GPIO 16 |
 | LCD RST | RST | GPIO 4 |
@@ -76,6 +76,21 @@ The LCD shows:
 - **Default**: 20°C (68°F)
 - **Hysteresis**: 0.3°C (prevents relay chatter)
 
+## Relay timing and alerts
+
+Heating and cooling share a 10-minute rest after either output switches off.
+The same delay applies at boot. Changing the target clears an existing pause
+for troubleshooting, including the pause before a retry. There is no separate
+compressor lockout. Respect the equipment's minimum off time when testing.
+
+Every 30 minutes of continuous operation, the controller checks whether the
+temperature moved at least 0.25 °C in the wrong direction and is at least
+0.5 °C from the target. If so, it sends an ntfy alert and pauses both outputs.
+It retries once after the rest only if demand persists. Another bad window
+sends a warning and leaves normal thermostat control in charge. A flat
+temperature does not trigger a retry. The display shows commanded relay
+states and cannot confirm that a contact closed.
+
 ## Dependencies
 
 - TFT_eSPI - LCD display library
@@ -84,9 +99,22 @@ The LCD shows:
 - ESPAsyncWebServer - Web server
 - ArduinoJson - JSON handling
 
+## Tests
+
+Run the relay tests locally with a C++11 compiler. No ESP32 is needed.
+
+```bash
+g++ -std=c++11 -Wall -Wextra -Werror tests/relay_control.cpp -o relay_test
+./relay_test
+```
+
+Pull requests targeting `main` run these tests and compile the ESP32 firmware
+without uploading it.
+
 ## Deployment
 
-Pushes to `main` that change `src/`, `data/index.html` or `platformio.ini` trigger
+Pushes to `main` that change `src/`, `data/index.html` or `platformio.ini` run
+the relay tests again. Only passing runs trigger
 [Deploy fermentation controller](https://github.com/snaggedagge/home-deploy/actions/workflows/fermentation.yml).
 The local runner uploads the firmware and embedded web UI together over Wi-Fi.
 The controller restarts on upload. Use **Run workflow** on `main` to redeploy manually.

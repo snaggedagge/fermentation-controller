@@ -5,14 +5,11 @@
 
 #include "TemperatureController.h"
 
-const static int hysteresisTime = 1000 * 60 * 10;
-
 TemperatureController::TemperatureController()
     : oneWire(nullptr), sensor(nullptr),
-      targetTemperature(DEFAULT_TARGET_TEMP),
-      coolingActive(false), heatingActive(false),
-      lastReadTime(0), readInterval(2000),
-      historyIndex(0), historyCount(0), currentTemperature(0.0f), lastHistoryRecordTime(0), lastStateChangeTime(0)
+      targetTemperature(DEFAULT_TARGET_TEMP), currentTemperature(0.0f),
+      lastReadTime(0), lastHistoryRecordTime(0), readInterval(2000),
+      historyIndex(0), historyCount(0)
 {
     // Initialize history buffer
     memset(history, 0, sizeof(history));
@@ -50,6 +47,7 @@ void TemperatureController::begin() {
     
     // Load saved target temperature from NVM
     loadTargetTemperature();
+    relays = RelayControl(targetTemperature);
     
     Serial.printf("Target temperature: %.1f°C\n", targetTemperature);
 }
@@ -99,7 +97,7 @@ void TemperatureController::recordTemperature(float temp) {
     // Store in ring buffer
     history[historyIndex] = temp;
     historyTimestamps[historyIndex] = now/1000;
-    historyStates[historyIndex] = heatingActive ? 2 : (coolingActive ? 1 : 0);
+    historyStates[historyIndex] = isHeating() ? 2 : (isCooling() ? 1 : 0);
     historyIndex = (historyIndex + 1) % HISTORY_COUNT;
     
     if (historyCount < HISTORY_COUNT) {
@@ -144,53 +142,17 @@ int TemperatureController::getHistory(float* temps, uint32_t timestamps[], uint8
     return count;
 }
 
-void TemperatureController::controlRelays(float currentTemp) {
-    if (currentTemp < 0) {
-        // Sensor error, turn off both relays
+RelayControl::Event TemperatureController::controlRelays(float currentTemp) {
+    auto previous = relays.mode;
+    auto event = relays.update(millis(), currentTemp, targetTemperature);
+    if (previous != relays.mode) {
+        // Active LOW. Always release the previous output before energizing another.
         digitalWrite(COOLING_RELAY_PIN, HIGH);
-        coolingActive = false;
         digitalWrite(HEATING_RELAY_PIN, HIGH);
-        heatingActive = false;
-        Serial.println("ERROR: Turning off relays due to sensor error");
-        return;
+        if (isCooling()) digitalWrite(COOLING_RELAY_PIN, LOW);
+        if (isHeating()) digitalWrite(HEATING_RELAY_PIN, LOW);
     }
-    
-    // Hysteresis control with deadband
-    // Deadband: target +/- hysteresis/2 where neither heating nor cooling is active
-    // Cooling turns on when temp > target + hysteresis/2
-    // Cooling turns off when temp <= target - hysteresis/2
-    // Heating turns on when temp < target - hysteresis/2
-    // Heating turns off when temp >= target + hysteresis/2
-    
-    float coolOnThreshold = targetTemperature + TEMPERATURE_HYSTERESIS;
-    float coolOffThreshold = targetTemperature + 0.2f;
-    float heatOnThreshold = targetTemperature - TEMPERATURE_HYSTERESIS;
-    float heatOffThreshold = targetTemperature - 0.2f;
-    long now = millis();
-    // Cooling logic
-    if (currentTemp > coolOnThreshold && (now-lastStateChangeTime) > hysteresisTime) {
-        digitalWrite(COOLING_RELAY_PIN, LOW);
-        coolingActive = true;
-        Serial.println("Turning on cooling relay");
-        lastStateChangeTime = now;
-    } 
-    else if (currentTemp <= coolOffThreshold) {
-        digitalWrite(COOLING_RELAY_PIN, HIGH);
-        coolingActive = false;
-        Serial.println("Turning off cooling relay");
-    }
-    
-    // Heating logic
-    if (currentTemp < heatOnThreshold && (now-lastStateChangeTime) > hysteresisTime) {
-        digitalWrite(HEATING_RELAY_PIN, LOW);
-        heatingActive = true;
-        Serial.println("Turning on heating relay");
-        lastStateChangeTime = now;
-    } else if (currentTemp >= heatOffThreshold) {
-        digitalWrite(HEATING_RELAY_PIN, HIGH);
-        heatingActive = false;
-        Serial.println("Turning off heating relay");
-    }
+    return event;
 }
 
 float TemperatureController::getTargetTemperature() {
@@ -205,7 +167,6 @@ void TemperatureController::setTargetTemperature(float temp) {
     if (temp != targetTemperature) {
         targetTemperature = temp;
         Serial.printf("Target temperature changed to: %.1f°C\n", targetTemperature);
-        lastStateChangeTime = millis() - hysteresisTime;
     }
 }
 
@@ -228,11 +189,11 @@ void TemperatureController::loadTargetTemperature() {
 }
 
 bool TemperatureController::isCooling() {
-    return coolingActive;
+    return relays.mode == RelayControl::Mode::Cooling;
 }
 
 bool TemperatureController::isHeating() {
-    return heatingActive;
+    return relays.mode == RelayControl::Mode::Heating;
 }
 
 // Get current time in seconds since epoch (approximate)

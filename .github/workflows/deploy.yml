@@ -1,6 +1,8 @@
-name: Deploy fermentation controller
+name: Test and deploy fermentation controller
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -11,7 +13,31 @@ on:
 permissions: {}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run relay unit tests
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror tests/relay_control.cpp -o relay_test
+          ./relay_test
+      - uses: actions/setup-python@v6
+        if: github.event_name == 'pull_request'
+        with:
+          python-version: '3.12'
+      - name: Build ESP32 firmware without uploading
+        if: github.event_name == 'pull_request'
+        run: |
+          python -m pip install platformio
+          pio run -e esp32dev
+
   deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger deployment
