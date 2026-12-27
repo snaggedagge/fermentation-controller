@@ -9,14 +9,12 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <Preferences.h>
+#include "RelayControl.h"
 
 // Hardware pin definitions
 #define DS18B20_PIN 21       // DS18B20 data pin
 #define COOLING_RELAY_PIN 22 // Cooling relay
 #define HEATING_RELAY_PIN 27 // Heating relay
-
-// Hysteresis for relay control (prevents rapid switching)
-#define TEMPERATURE_HYSTERESIS 0.3f  // °C
 
 // Target temperature range
 #define MIN_TARGET_TEMP 0.0f   // °C
@@ -39,7 +37,7 @@ public:
     
     void begin();
     float readTemperature(bool readFromSensor = true);
-    void controlRelays(float currentTemp);
+    RelayControl::Event controlRelays(float currentTemp);
     float getTargetTemperature();
     void setTargetTemperature(float temp);
     void saveTargetTemperature();
@@ -58,12 +56,10 @@ private:
     
     float targetTemperature;
     float currentTemperature;
-    bool coolingActive;
-    bool heatingActive;
+    RelayControl relays{DEFAULT_TARGET_TEMP};
     
     unsigned long lastReadTime;
     unsigned long lastHistoryRecordTime;
-    unsigned long lastStateChangeTime;
     unsigned long readInterval;  // ms between temperature reads
     
     // Temperature history ring buffer

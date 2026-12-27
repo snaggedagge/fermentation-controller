@@ -76,6 +76,27 @@ bool sendNtfy(const char* title, const String& message) {
     return code == 200;
 }
 
+// Keep the most recent relay alert pending if WiFi or ntfy is unavailable.
+void checkRelayAlert(RelayControl::Event event, bool wasCooling, float temp) {
+    static String pending;
+    static unsigned long lastAttempt = 0;
+    if (event != RelayControl::Event::None) {
+        pending = wasCooling ? "Cooling: temperature rising" : "Heating: temperature falling";
+        pending += String(" (") + String(temp, 2) + " C, target " +
+                   String(tempController.getTargetTemperature(), 2) + " C). ";
+        pending += event == RelayControl::Event::Retry
+            ? "Pausing for 10 minutes before one retry if still needed."
+            : "Still moving away from target after retry. Check equipment.";
+        Serial.println(pending);
+        lastAttempt = 0;
+    }
+    if (!pending.length() || !wifiConnected) return;
+    unsigned long now = millis();
+    if (lastAttempt && now - lastAttempt < NTFY_RETRY_INTERVAL) return;
+    lastAttempt = now;
+    if (sendNtfy("Fermentation: check relay", pending)) pending = "";
+}
+
 // Notify once per boot the first time the temperature is within range of target
 void checkTargetReached(float currentTemp) {
     if (targetReachedNotified || !wifiConnected) return;
@@ -201,8 +222,9 @@ void loop() {
         lastTempRead = now;
         
         float currentTemp = tempController.readTemperature();
-        // Control relays based on temperatureThe 
-        tempController.controlRelays(currentTemp);
+        bool wasCooling = tempController.isCooling();
+        auto event = tempController.controlRelays(currentTemp);
+        checkRelayAlert(event, wasCooling, currentTemp);
         checkTargetReached(currentTemp);
         
         // Update display
