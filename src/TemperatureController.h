@@ -9,6 +9,8 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <Preferences.h>
+#include <atomic>
+#include <mutex>
 
 // Hardware pin definitions
 #define DS18B20_PIN 21       // DS18B20 data pin
@@ -52,18 +54,23 @@ public:
     int getHistory(float* temps, uint32_t timestamps[], uint8_t* states, int maxPoints);
 
 private:
+    void updateRelayOutputs(float currentTemp);
+
     OneWire* oneWire;
     DallasTemperature* sensor;
     Preferences preferences;
     
-    float targetTemperature;
-    float currentTemperature;
-    bool coolingActive;
-    bool heatingActive;
+    // The web server reads status and sets the target from its own task.
+    std::atomic<float> targetTemperature{DEFAULT_TARGET_TEMP};
+    std::atomic<float> currentTemperature{-999.0f};
+    std::atomic<bool> coolingActive{false};
+    std::atomic<bool> heatingActive{false};
+    std::mutex relayMutex;
     
     unsigned long lastReadTime;
     unsigned long lastHistoryRecordTime;
-    unsigned long lastStateChangeTime;
+    uint32_t coolingStoppedAt = 0;
+    bool coolingRestartPending = true;
     unsigned long readInterval;  // ms between temperature reads
     
     // Temperature history ring buffer

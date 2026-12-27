@@ -60,6 +60,11 @@ Access the web interface at `http://<device-ip>` to:
 - Adjust target temperature with +/- buttons
 - See cooling/heating status
 
+The controller evaluates a new target using the latest sensor reading. With a
+valid reading, heating can respond immediately and cooling can start once the
+compressor has been off for 10 minutes. The same cooling delay applies after a
+controller reboot.
+
 ## LCD Display
 
 The LCD shows:
@@ -108,6 +113,13 @@ pio run --target upload
 
 # Monitor serial output
 pio device monitor
+```
+
+Run the relay regression test on a host with a C++11 compiler.
+
+```bash
+g++ -std=c++11 -Itests/stubs -Isrc tests/temperature_controller_test.cpp src/TemperatureController.cpp -o /tmp/temperature_controller_test
+/tmp/temperature_controller_test
 ```
 
 ## License

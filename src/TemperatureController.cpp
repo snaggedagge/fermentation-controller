@@ -4,13 +4,16 @@
 //
 
 #include "TemperatureController.h"
+#include <cmath>
+
+namespace {
+constexpr uint32_t COOLING_MIN_OFF_TIME_MS = 10 * 60 * 1000;
+}
 
 TemperatureController::TemperatureController()
     : oneWire(nullptr), sensor(nullptr),
-      targetTemperature(DEFAULT_TARGET_TEMP),
-      coolingActive(false), heatingActive(false),
-      lastReadTime(0), readInterval(2000),
-      historyIndex(0), historyCount(0), currentTemperature(0.0f), lastHistoryRecordTime(0), lastStateChangeTime(0)
+      lastReadTime(0), lastHistoryRecordTime(0), readInterval(2000),
+      historyIndex(0), historyCount(0)
 {
     // Initialize history buffer
     memset(history, 0, sizeof(history));
@@ -24,6 +27,8 @@ void TemperatureController::begin() {
     pinMode(HEATING_RELAY_PIN, OUTPUT);
     digitalWrite(COOLING_RELAY_PIN, HIGH);
     digitalWrite(HEATING_RELAY_PIN, HIGH);
+    // On boot, the compressor may have just lost power.
+    coolingStoppedAt = millis();
     
     // Setup DS18B20 sensor
     oneWire = new OneWire(DS18B20_PIN);
@@ -49,7 +54,7 @@ void TemperatureController::begin() {
     // Load saved target temperature from NVM
     loadTargetTemperature();
     
-    Serial.printf("Target temperature: %.1f°C\n", targetTemperature);
+    Serial.printf("Target temperature: %.1f°C\n", getTargetTemperature());
 }
 
 float TemperatureController::readTemperature(bool readFromSensor) {
@@ -143,51 +148,46 @@ int TemperatureController::getHistory(float* temps, uint32_t timestamps[], uint8
 }
 
 void TemperatureController::controlRelays(float currentTemp) {
-    if (currentTemp < 0) {
-        // Sensor error, turn off both relays
-        digitalWrite(COOLING_RELAY_PIN, HIGH);
-        coolingActive = false;
-        digitalWrite(HEATING_RELAY_PIN, HIGH);
-        heatingActive = false;
-        Serial.println("ERROR: Turning off relays due to sensor error");
-        return;
+    const std::lock_guard<std::mutex> lock(relayMutex);
+    updateRelayOutputs(currentTemp);
+}
+
+void TemperatureController::updateRelayOutputs(float currentTemp) {
+    const uint32_t now = millis();
+    if (coolingRestartPending && now - coolingStoppedAt >= COOLING_MIN_OFF_TIME_MS) {
+        coolingRestartPending = false;
     }
-    
-    // Hysteresis control with deadband
-    // Deadband: target +/- hysteresis/2 where neither heating nor cooling is active
-    // Cooling turns on when temp > target + hysteresis/2
-    // Cooling turns off when temp <= target - hysteresis/2
-    // Heating turns on when temp < target - hysteresis/2
-    // Heating turns off when temp >= target + hysteresis/2
-    
-    float coolOnThreshold = targetTemperature + TEMPERATURE_HYSTERESIS;
-    float coolOffThreshold = targetTemperature + 0.2f;
-    float heatOnThreshold = targetTemperature - TEMPERATURE_HYSTERESIS;
-    float heatOffThreshold = targetTemperature - 0.2f;
-    long now = millis();
-    // Cooling logic
-    if (currentTemp > coolOnThreshold && (now-lastStateChangeTime) > (1000 * 60 * 10)) {
-        digitalWrite(COOLING_RELAY_PIN, LOW);
-        coolingActive = true;
-        Serial.println("Turning on cooling relay");
-        lastStateChangeTime = now;
-    } 
-    else if (currentTemp <= coolOffThreshold) {
+
+    const float target = getTargetTemperature();
+    const bool validTemperature = std::isfinite(currentTemp) && currentTemp >= 0.0f;
+
+    // Turn off the old relay before allowing a change from heating to cooling or back.
+    if (coolingActive && (!validTemperature || currentTemp <= target + 0.2f)) {
         digitalWrite(COOLING_RELAY_PIN, HIGH);
         coolingActive = false;
+        coolingStoppedAt = now;
+        coolingRestartPending = true;
         Serial.println("Turning off cooling relay");
     }
-    
-    // Heating logic
-    if (currentTemp < heatOnThreshold && (now-lastStateChangeTime) > (1000 * 60 * 10)) {
-        digitalWrite(HEATING_RELAY_PIN, LOW);
-        heatingActive = true;
-        Serial.println("Turning on heating relay");
-        lastStateChangeTime = now;
-    } else if (currentTemp >= heatOffThreshold) {
+    if (heatingActive && (!validTemperature || currentTemp >= target - 0.2f)) {
         digitalWrite(HEATING_RELAY_PIN, HIGH);
         heatingActive = false;
         Serial.println("Turning off heating relay");
+    }
+
+    if (!validTemperature) {
+        return;
+    }
+
+    if (!coolingActive && !coolingRestartPending && currentTemp > target + TEMPERATURE_HYSTERESIS) {
+        digitalWrite(COOLING_RELAY_PIN, LOW);
+        coolingActive = true;
+        Serial.println("Turning on cooling relay");
+    }
+    if (!heatingActive && currentTemp < target - TEMPERATURE_HYSTERESIS) {
+        digitalWrite(HEATING_RELAY_PIN, LOW);
+        heatingActive = true;
+        Serial.println("Turning on heating relay");
     }
 }
 
@@ -200,9 +200,12 @@ void TemperatureController::setTargetTemperature(float temp) {
     if (temp < MIN_TARGET_TEMP) temp = MIN_TARGET_TEMP;
     if (temp > MAX_TARGET_TEMP) temp = MAX_TARGET_TEMP;
     
+    // The web handler and the sensor loop both evaluate relay settings.
+    const std::lock_guard<std::mutex> lock(relayMutex);
     if (temp != targetTemperature) {
         targetTemperature = temp;
-        Serial.printf("Target temperature changed to: %.1f°C\n", targetTemperature);
+        updateRelayOutputs(readTemperature(false));
+        Serial.printf("Target temperature changed to: %.1f°C\n", temp);
     }
 }
 
