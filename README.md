@@ -99,9 +99,22 @@ states and cannot confirm that a contact closed.
 - ESPAsyncWebServer - Web server
 - ArduinoJson - JSON handling
 
+## Tests
+
+Run the relay tests locally with a C++11 compiler. No ESP32 is needed.
+
+```bash
+g++ -std=c++11 -Wall -Wextra -Werror tests/relay_control.cpp -o relay_test
+./relay_test
+```
+
+Pull requests targeting `main` run these tests and compile the ESP32 firmware
+without uploading it.
+
 ## Deployment
 
-Pushes to `main` that change `src/`, `data/index.html` or `platformio.ini` trigger
+Pushes to `main` that change `src/`, `data/index.html` or `platformio.ini` run
+the relay tests again. Only passing runs trigger
 [Deploy fermentation controller](https://github.com/snaggedagge/home-deploy/actions/workflows/fermentation.yml).
 The local runner uploads the firmware and embedded web UI together over Wi-Fi.
 The controller restarts on upload. Use **Run workflow** on `main` to redeploy manually.
