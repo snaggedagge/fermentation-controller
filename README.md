@@ -76,22 +76,21 @@ The LCD shows:
 - **Default**: 20°C (68°F)
 - **Hysteresis**: 0.3°C (prevents relay chatter)
 
-## Heating pulses
+## Heating and cooling pulses
 
-The heater starts more than 0.3 °C below target. Short runs near the target
-allow residual heat to reach the probe during the shared 10-minute rest.
+Heating starts at least 0.3 °C below target and cooling starts at least
+0.3 °C above it. Both use the same timing rules.
 
-| Degrees below target at startup | Maximum heating time |
+| Distance from target at startup | Maximum run time |
 | --- | --- |
-| More than 2 °C | Heat continuously until the gap reaches 2 °C, then rest |
+| More than 2 °C | Run continuously until the gap reaches 2 °C, then rest |
 | More than 1 through 2 °C | 4 minutes |
-| More than 0.5 through 1 °C | 2 minutes |
-| More than 0.3 through 0.5 °C | 90 seconds |
+| 0.3 through 1 °C | 2 minutes |
 
 Each reading can shorten the current pulse, measured from its original start.
-A colder reading cannot extend it. Heating still stops early within 0.2 °C
-of target. After the rest the controller checks demand again. Cooling uses
-the original temperature thresholds without a pulse limit.
+A reading farther from the target cannot extend it. Either relay switches off
+early when the temperature comes within 0.2 °C of target or crosses it.
+After the shared 10-minute rest the controller checks demand again.
 
 These are initial estimates. Compare peaks and cooling starts over a day at
 a steady target before tuning the limits. Use `/history?hours=4` for one-minute
@@ -104,10 +103,10 @@ The same delay applies at boot. Changing the target clears an existing pause
 for troubleshooting, including the pause before a retry. There is no separate
 compressor lockout. Respect the equipment's minimum off time when testing.
 
-Short heating pulses do not accumulate time toward the relay alert.
-Every 30 minutes of continuous operation, the controller checks whether the
-temperature moved at least 0.25 °C in the wrong direction and is at least
-0.5 °C from the target. If so, it sends an ntfy alert and pauses both outputs.
+Short pulses do not accumulate time toward the relay alert. Every 30 minutes
+of continuous operation more than 2 °C from target, the controller checks
+whether the temperature moved at least 0.25 °C in the wrong direction.
+If so, it sends an ntfy alert and pauses both outputs.
 It retries once after the rest only if demand persists. Another bad window
 sends a warning and leaves normal thermostat control in charge. A flat
 temperature does not trigger a retry. The display shows commanded relay
