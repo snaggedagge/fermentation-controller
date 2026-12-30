@@ -21,9 +21,9 @@ public:
         Mode demand = Mode::Idle;
         // Negative readings, including the sensor error sentinel, switch both relays off.
         if (temp >= 0) {
-            if (temp > target + (mode == Mode::Cooling ? 0.2f : 0.3f))
+            if (mode == Mode::Cooling ? temp > target + 0.2f : temp >= target + 0.3f)
                 demand = Mode::Cooling;
-            else if (temp < target - (mode == Mode::Heating ? 0.2f : 0.3f))
+            else if (mode == Mode::Heating ? temp < target - 0.2f : temp <= target - 0.3f)
                 demand = Mode::Heating;
         }
 
@@ -38,10 +38,25 @@ public:
         if (paused && now - stoppedAt >= pauseMs) paused = false;
         if (paused || demand == Mode::Idle) return Event::None;
 
+        const float error = demand == Mode::Cooling ? temp - target : target - temp;
+        const uint32_t limit = pulseLimit(error);
         if (mode == Mode::Idle) {
             mode = demand;
             sampleAt = now;
             sampleTemp = temp;
+            pulseMs = limit;
+            return Event::None;
+        }
+
+        if (pulseMs != 0) {
+            // A pulse can shorten but never extend or restart on a noisy reading.
+            if (limit && limit < pulseMs) pulseMs = limit;
+            if (now - sampleAt >= pulseMs) stop(now);
+            return Event::None;
+        }
+        if (limit != 0) {
+            // Rest when continuous operation first enters the pulse range.
+            stop(now);
             return Event::None;
         }
 
@@ -49,10 +64,9 @@ public:
 
         // Only movement away from the target counts. A slow response is normal.
         const float drift = mode == Mode::Cooling ? temp - sampleTemp : sampleTemp - temp;
-        const float error = mode == Mode::Cooling ? temp - target : target - temp;
         sampleAt = now;
         sampleTemp = temp;
-        if (drift < 0.25f || error < 0.5f) return Event::None;
+        if (drift < 0.25f) return Event::None;
 
         if (retryMode == Mode::Idle) {
             retryMode = mode;
@@ -69,10 +83,16 @@ private:
     float lastTarget;
     bool paused = true; // Keep the existing startup delay.
     uint32_t stoppedAt = 0;
+    uint32_t pulseMs = 0;
     uint32_t sampleAt = 0;
     float sampleTemp = 0;
     Mode retryMode = Mode::Idle;
     bool warned = false;
+
+    static uint32_t pulseLimit(float error) {
+        if (error > 2.0f) return 0; // Continuous operation
+        return error > 1.0f ? 4UL * 60000 : 2UL * 60000;
+    }
 
     void stop(uint32_t now) {
         mode = Mode::Idle;
