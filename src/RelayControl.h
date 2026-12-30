@@ -42,7 +42,24 @@ public:
             mode = demand;
             sampleAt = now;
             sampleTemp = temp;
+            if (mode == Mode::Heating) {
+                heatingStartedAt = now;
+                heatLimitMs = heatingLimit(target - temp);
+            }
             return Event::None;
+        }
+
+        if (mode == Mode::Heating) {
+            const uint32_t limit = heatingLimit(target - temp);
+            // End continuous heating on entering the pulse range. A warmer
+            // reading can shorten a pulse, but noise must never extend one.
+            if (limit && limit < heatLimitMs) heatLimitMs = limit;
+            const bool finished = heatLimitMs == 0 ? limit != 0
+                                                   : now - heatingStartedAt >= heatLimitMs;
+            if (finished) {
+                stop(now);
+                return Event::None;
+            }
         }
 
         if (warned || now - sampleAt < windowMs) return Event::None;
@@ -69,10 +86,19 @@ private:
     float lastTarget;
     bool paused = true; // Keep the existing startup delay.
     uint32_t stoppedAt = 0;
+    uint32_t heatingStartedAt = 0;
+    uint32_t heatLimitMs = 0;
     uint32_t sampleAt = 0;
     float sampleTemp = 0;
     Mode retryMode = Mode::Idle;
     bool warned = false;
+
+    static uint32_t heatingLimit(float deficit) {
+        if (deficit > 2.0f) return 0; // Continuous heating
+        if (deficit > 1.0f) return 240000;
+        if (deficit > 0.5f) return 120000;
+        return 90000;
+    }
 
     void stop(uint32_t now) {
         mode = Mode::Idle;
