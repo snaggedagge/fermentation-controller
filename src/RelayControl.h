@@ -21,9 +21,9 @@ public:
         Mode demand = Mode::Idle;
         // Negative readings, including the sensor error sentinel, switch both relays off.
         if (temp >= 0) {
-            if (mode == Mode::Cooling ? temp > target + 0.2f : temp >= target + 0.3f)
+            if (mode == Mode::Cooling ? temp > target + stopGap : temp >= target + startGap)
                 demand = Mode::Cooling;
-            else if (mode == Mode::Heating ? temp < target - 0.2f : temp <= target - 0.3f)
+            else if (mode == Mode::Heating ? temp < target - stopGap : temp <= target - startGap)
                 demand = Mode::Heating;
         }
 
@@ -78,6 +78,8 @@ public:
     }
 
 private:
+    static constexpr float startGap = 0.2f;
+    static constexpr float stopGap = 0.15f;
     static constexpr uint32_t pauseMs = 10UL * 60000;
     static constexpr uint32_t windowMs = 30UL * 60000;
     float lastTarget;

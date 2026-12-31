@@ -74,22 +74,22 @@ The LCD shows:
 - **Minimum**: 0°C (41°F)
 - **Maximum**: 30°C (86°F)
 - **Default**: 20°C (68°F)
-- **Hysteresis**: 0.3°C (prevents relay chatter)
+- **Relay thresholds**: Start at a 0.2 °C deviation and stop within 0.15 °C.
 
 ## Heating and cooling pulses
 
-Heating starts at least 0.3 °C below target and cooling starts at least
-0.3 °C above it. Both use the same timing rules.
+Heating starts at least 0.2 °C below target and cooling starts at least
+0.2 °C above it. Both use the same timing rules.
 
 | Distance from target at startup | Maximum run time |
 | --- | --- |
 | More than 2 °C | Run continuously until the gap reaches 2 °C, then rest |
 | More than 1 through 2 °C | 4 minutes |
-| 0.3 through 1 °C | 2 minutes |
+| 0.2 through 1 °C | 2 minutes |
 
 Each reading can shorten the current pulse, measured from its original start.
 A reading farther from the target cannot extend it. Either relay switches off
-early when the temperature comes within 0.2 °C of target or crosses it.
+early when the temperature comes within 0.15 °C of target or crosses it.
 After the shared 10-minute rest the controller checks demand again.
 
 These are initial estimates. Compare peaks and cooling starts over a day at
