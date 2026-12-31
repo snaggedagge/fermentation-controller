@@ -12,13 +12,13 @@ void startupAndHysteresis(Mode mode, float sign) {
     RelayControl r(20);
     r.update(10 * minute - 1, 20 + sign, 20);
     assert(r.mode == Mode::Idle);
-    r.update(10 * minute, 20 + sign * 0.25f, 20);
+    r.update(10 * minute, 20 + sign * 0.1875f, 20);
     assert(r.mode == Mode::Idle);
-    r.update(11 * minute, 20 + sign * 0.3f, 20);
+    r.update(11 * minute, 20 + sign * 0.2f, 20);
     assert(r.mode == mode);
-    r.update(12 * minute, 20 + sign * 0.25f, 20);
+    r.update(12 * minute, 20 + sign * 0.1875f, 20);
     assert(r.mode == mode);
-    r.update(12 * minute + 1000, 20 + sign * 0.2f, 20);
+    r.update(12 * minute + 1000, 20 + sign * 0.15f, 20);
     assert(r.mode == Mode::Idle);
 }
 
@@ -111,7 +111,7 @@ void approachTarget(Mode mode, float sign) {
     assert(r.mode == Mode::Idle);
     r.update(42 * minute, 20 + 0.375f * sign, 20 - sign);
     assert(r.mode == mode);
-    r.update(43 * minute, 20 - 0.8125f * sign, 20 - sign);
+    r.update(43 * minute, 20 - 0.875f * sign, 20 - sign);
     assert(r.mode == Mode::Idle);
 }
 
@@ -196,7 +196,7 @@ int main() {
         sharedPauseStartsAtStop(mode, sign);
         manualOverride(mode, sign);
         sensorFault(mode, sign);
-        for (float error : {0.3f, 0.3125f, 0.5f, 1.0f})
+        for (float error : {0.2f, 0.25f, 0.3f, 0.3125f, 0.5f, 1.0f})
             timedPulse(mode, sign, error, 2 * minute);
         for (float error : {1.0625f, 2.0f})
             timedPulse(mode, sign, error, 4 * minute);
